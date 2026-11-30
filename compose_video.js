@@ -1,6 +1,7 @@
 // Put labels over the Blender frame sequences and encode the article / quote videos.
 //   node compose_video.js walk   -> clips/06-golem-walk-blender.mp4   (renders/blender/walk)
-//   node compose_video.js reel   -> clips/reel-turntable.mp4          (renders/blender/turn/<asset>, 6 segments, crossfades)
+//   node compose_video.js reel   -> clips/reel-turntable.mp4          (renders/blender/turn/<asset>, one segment each, crossfades)
+//   node compose_video.js reel-match -> clips/reel-turntable-match.mp4 (the same reel, only the silhouette match under each model)
 // Labels are drawn once as transparent PNGs in Chromium (Inter / JetBrains Mono), then overlaid by ffmpeg.
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -58,20 +59,22 @@ if (mode === "walk") {
   console.log("clips/06-golem-walk-blender.mp4");
 }
 
-if (mode === "reel") {
+if (mode === "reel" || mode === "reel-match") {
+  // reel-match: the quote version, no minutes and no prices on screen
+  const matchOnly = mode === "reel-match", tag = matchOnly ? "-match" : "";
   const segs = [];
   for (const [asset, [name, tests]] of Object.entries(NAMES)) {
     const dir = `renders/blender/turn/${asset}`;
     if (!fs.existsSync(`${dir}/turn.json`)) { console.log(`${asset}: no frames, skip`); continue; }
     const meta = JSON.parse(fs.readFileSync(`${dir}/turn.json`, "utf8"));
     const c = row(asset, "Code"), t = row(asset, "Tripo API");
-    const ov = `renders/blender/overlays/turn-${asset}.png`;
+    const ov = `renders/blender/overlays/turn-${asset}${tag}.png`;
     await overlay(page,
       `<div class="k">${POS[asset]} / ${LIST.length} · ${tests}</div><div class="t">${name}</div>` +
-      label(xs(meta)[0], "Code", "#c97f1e", `match ${mean(c)} · ${(+c.minutes).toFixed(1)} min · $${(+c.llm_cost_usd).toFixed(2)}`) +
-      label(xs(meta)[1], "Tripo API", "#4499e0", `match ${mean(t)} · ${(+t.minutes).toFixed(1)} min · $${(t.tripo_credits / 100).toFixed(2)} (${t.tripo_credits} credits)`),
+      label(xs(meta)[0], "Code", "#c97f1e", matchOnly ? `match ${mean(c)}` : `match ${mean(c)} · ${(+c.minutes).toFixed(1)} min · $${(+c.llm_cost_usd).toFixed(2)}`) +
+      label(xs(meta)[1], "Tripo API", "#4499e0", matchOnly ? `match ${mean(t)}` : `match ${mean(t)} · ${(+t.minutes).toFixed(1)} min · $${(t.tripo_credits / 100).toFixed(2)} (${t.tripo_credits} credits)`),
       ov);
-    const seg = `renders/blender/overlays/seg-${asset}.mp4`;
+    const seg = `renders/blender/overlays/seg-${asset}${tag}.mp4`;
     execFileSync(FFMPEG, ["-y", "-loglevel", "error", "-framerate", "30", "-i", `${dir}/%04d.png`, "-i", ov,
       "-filter_complex", "[0:v][1:v]overlay=0:0,format=yuv420p", "-frames:v", String(SEG_FRAMES), "-c:v", "libx264", "-crf", "15", seg]);
     segs.push({ seg, frames: Math.min(SEG_FRAMES, meta.frames) });
@@ -86,8 +89,8 @@ if (mode === "reel") {
     chain += `${last}[${i}:v]xfade=transition=fade:duration=${XF}:offset=${offset.toFixed(3)}[x${i}];`;
     last = `[x${i}]`;
   }
-  args.push("-filter_complex", chain.replace(/;$/, ""), "-map", last, "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "clips/reel-turntable.mp4");
+  args.push("-filter_complex", chain.replace(/;$/, ""), "-map", last, "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `clips/reel-turntable${tag}.mp4`);
   execFileSync(FFMPEG, args);
-  console.log("clips/reel-turntable.mp4");
+  console.log(`clips/reel-turntable${tag}.mp4`);
 }
 await browser.close();
