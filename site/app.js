@@ -848,6 +848,26 @@ function tickWaiting(s, t) {
   s.scanMat.opacity = s.light * s.show * (0.32 + 0.22 * Math.sin(t * 2.6 - s.i * 0.45));
 }
 
+// The asset on show faces the camera: when its card opens, its turntable turns the short way to a front three-quarter
+// view (models face +Z, the camera sits on +Z) and then turns on at half speed, so the 13 s a card is usually open
+// sweeps from three-quarter left to three-quarter right and never shows the back. Closed, it spins on from there.
+const SPIN_RATE = 0.24, FOCUS_RATE = 0.12, FRONT_FROM = -0.75;
+const wrapPi = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+function spinSlot(s, dt) {
+  if (s.i !== state.focus) {
+    s.facing = undefined;
+    s.spin.rotation.y += dt * SPIN_RATE;
+    return;
+  }
+  if (s.facing === undefined) {
+    s.facing = 0;
+    s.spinOff = wrapPi(s.spin.rotation.y - FRONT_FROM);
+  }
+  s.facing += dt;
+  s.spinOff *= Math.exp(-dt * 3.5);
+  s.spin.rotation.y = FRONT_FROM + FOCUS_RATE * s.facing + s.spinOff;
+}
+
 // One asset on show: when its card opens, every other model sinks into its plinth from the top down (its own
 // clipping plane, so no program changes) and comes back up when the card closes. The asset stands alone in the
 // studio and nothing from the tiers behind it ends up under the title.
@@ -994,7 +1014,7 @@ function frame() {
   camera.updateMatrixWorld();
 
   for (const s of slots) {
-    s.spin.rotation.y += dt * 0.24;
+    spinSlot(s, dt);
     ambient(s, t);
     // lights come up one turntable after another once the loader closes, hover lifts them
     const intro = state.introStart ? THREE.MathUtils.clamp((now - state.introStart - s.i * 140) / 800, 0, 1) : 0;
