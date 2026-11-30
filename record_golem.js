@@ -1,6 +1,6 @@
 // 15 s close-up of the golem on the live page, for the second quote post: frame-exact on a virtual clock, 30 fps,
-// with a cursor. Overview, fly in to the golem and its card, Tripo API walking, scan into Code, the mesh view on
-// both routes, back to Tripo API.
+// with a cursor. The first frame is already close on the golem with its card open (the fly-in happens before the
+// recording starts): Tripo API walking, scan into Code, the mesh view on both routes, back to Tripo API.
 // Run: node record_golem.js [url]   (default: local server on dist/)  -> clips/golem-close.mp4 (no sound)
 import fs from "node:fs";
 import path from "node:path";
@@ -36,6 +36,28 @@ for (let i = 0; i < 60; i++) {
   await page.waitForTimeout(15);
 }
 
+// fly in before the first frame: click the golem, let the camera settle, the others sink and the card open
+const golemPt = await page.evaluate(({ W, H }) => {
+  const { slots, camera, THREE } = window.__dbg;
+  const s = slots.find((x) => x.id === "06-golem");
+  const v = new THREE.Vector3(s.x, s.y + 0.55, s.z).project(camera);
+  return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+}, { W, H });
+await page.mouse.click(golemPt.x, golemPt.y);
+// the cursor waits on the floor left of the golem, clear of the model and the card
+const rest = { x: W * 0.4, y: H * 0.86 };
+await page.mouse.move(rest.x, rest.y);
+for (let i = 0; i < 30; i++) {
+  await page.clock.runFor(100);
+  await page.waitForTimeout(15);
+}
+// start the facing sweep at three-quarter left (-0.9 rad): 15 s at 0.12 rad/s end at three-quarter right (+0.9)
+await page.evaluate(() => {
+  const s = window.__dbg.slots.find((x) => x.id === "06-golem");
+  s.facing = -1.25;
+  s.spinOff = 0;
+});
+
 await page.addStyleTag({ content: "#cur{position:fixed;left:0;top:0;width:28px;height:28px;z-index:99;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}" });
 await page.evaluate(() => {
   const d = document.createElement("div");
@@ -51,25 +73,15 @@ const box = async (sel) => {
 const tripoBtn = await box('.switch button[data-route="tripo"]');
 const codeBtn = await box('.switch button[data-route="code"]');
 const meshBtn = await box("#mesh");
-const golemPt = await page.evaluate(({ W, H }) => {
-  const { slots, camera, THREE } = window.__dbg;
-  const s = slots.find((x) => x.id === "06-golem");
-  const v = new THREE.Vector3(s.x, s.y + 0.55, s.z).project(camera);
-  return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
-}, { W, H });
-// after the click the golem sits left of the card; the cursor waits beside it, clear of the model
-const rest = { x: W * 0.4, y: H * 0.86 };
 
 // [time, target, click?]: reach the target over the 0.9 s before its time, click on arrival
 const moves = [
-  [0.0, start, false],
-  [1.8, golemPt, true],     // fly in, the others sink, the card opens
-  [3.4, rest, false],
-  [7.0, codeBtn, true],     // scan from Tripo API into Code
-  [9.3, meshBtn, true],     // Code in mesh view
-  [10.9, tripoBtn, true],   // scan into Tripo API, still in mesh view
-  [12.5, meshBtn, true],    // solid again
-  [14.4, rest, false],
+  [0.0, rest, false],       // Tripo API walking toward the camera
+  [3.5, codeBtn, true],     // scan from Tripo API into Code
+  [6.5, meshBtn, true],     // Code in mesh view
+  [8.5, tripoBtn, true],    // scan into Tripo API, still in mesh view
+  [10.5, meshBtn, true],    // solid again
+  [12.6, rest, false],
 ];
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 let pos = moves[0][1];
