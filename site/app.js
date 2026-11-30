@@ -770,6 +770,21 @@ window.__reel = {
     updateReel();
   },
   route: (r, animated = true) => setRoute(r, animated),
+  // the reel's closing shot: the camera pulls back to the whole showroom and the other 24 rise out of their plinths
+  overview: () => {
+    const keep = state.focus;
+    state.reelOverview = true;
+    state.focus = -1;
+    slots.forEach((s) => {
+      if (s.i === keep) return;
+      s.show = 0;
+      s.spin.visible = true;
+    });
+    overviewPose();
+    const head = reelEl.querySelector(".rh");
+    head.style.transition = "opacity 0.5s";
+    head.style.opacity = "0";
+  },
 };
 
 const setLights = (model, on) => model?.lights.forEach((l) => (l.intensity = on ? l.userData.full : 0));
@@ -872,7 +887,7 @@ function spinSlot(s, dt) {
 // clipping plane, so no program changes) and comes back up when the card closes. The asset stands alone in the
 // studio and nothing from the tiers behind it ends up under the title.
 function tickFocus(s, dt) {
-  if (state.reel) return; // the reel hides the other models itself
+  if (state.reel && !state.reelOverview) return; // the reel hides the other models itself until its closing shot
   const target = state.focus >= 0 && s.i !== state.focus ? 0 : 1;
   if (s.show === target) return;
   s.show += (target - s.show) * (1 - Math.pow(0.0004, dt));
