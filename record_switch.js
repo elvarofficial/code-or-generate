@@ -25,6 +25,9 @@ for (let i = 0; i < 600; i++) {
   await page.waitForTimeout(60);
   if (await page.evaluate(() => document.getElementById("loader")?.classList.contains("done") && window.__dbg?.state.tripoReady)) break;
 }
+// stop the page clock: from here it moves only by runFor, one frame at a time. install() alone lets it keep running
+// with real time, so every slow screenshot used to play the walk, the spin and the scan faster than the live page.
+await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1);
 // start right as the loader closes, so the turntables light up on camera
 
 // cursor overlay
@@ -87,7 +90,7 @@ for (let f = 0; f < END * FPS; f++) {
       await page.mouse.click(p.x, p.y);
     }
   }
-  await page.clock.runFor(1000 / FPS);
+  await page.clock.runFor(Math.round(((f + 1) * 1000) / FPS) - Math.round((f * 1000) / FPS)); // whole ms, 33/33/34: exactly 1 s per 30 frames
   await page.screenshot({ path: `${OUT}/${String(f).padStart(4, "0")}.jpg`, type: "jpeg", quality: 92 });
 }
 await browser.close();

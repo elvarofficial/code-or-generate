@@ -24,6 +24,9 @@ for (let i = 0; i < 600; i++) {
   await page.waitForTimeout(60);
   if (await page.evaluate(() => document.getElementById("loader")?.classList.contains("done") && window.__dbg?.state.tripoReady)) break;
 }
+// stop the page clock: from here it moves only by runFor, one frame at a time. install() alone lets it keep running
+// with real time, so every slow screenshot used to play the walk, the spin and the scan faster than the live page.
+await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1);
 await page.evaluate(() => window.__reel.focus(0));
 await page.clock.runFor(2200); // lights come up, camera settles on the crate
 
@@ -35,7 +38,7 @@ for (let f = 0; f < END * FPS; f++) {
   const local_t = t - i * PER;
   if (Math.abs(local_t) < 0.5 / FPS && i > 0) await page.evaluate((k) => (window.__reel.route("code", false), window.__reel.focus(k)), i);
   if (Math.abs(local_t - FLIP_AT) < 0.5 / FPS) await page.evaluate(() => window.__reel.route("tripo"));
-  await page.clock.runFor(1000 / FPS);
+  await page.clock.runFor(Math.round(((f + 1) * 1000) / FPS) - Math.round((f * 1000) / FPS)); // whole ms, 33/33/34: exactly 1 s per 30 frames
   await page.screenshot({ path: `${OUT}/${String(f).padStart(4, "0")}.jpg`, type: "jpeg", quality: 92 });
 }
 await browser.close();
